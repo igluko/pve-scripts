@@ -200,6 +200,19 @@ def send_tg(msg):
 # Параметры подключения
 proxmox = ProxmoxAPI(socket.gethostname(), user="root", backend='ssh_paramiko', service='pve')
 
+# 09.12.2026: в смешанном кластере PVE 8/9 pvesh пишет в stderr предупреждение
+# "user config - ignore invalid privilege '...'" (роль VMGuestIP). proxmoxer (ssh-бэкенд)
+# считает любой stderr ошибкой 500, и скрипт падает. Отбрасываем только эти строки.
+import re
+_IGNORED_STDERR = re.compile(r"^user config - ignore invalid privilege '[^']*'\s*$")
+_pve_session = proxmox._store['session']
+_pve_exec_orig = _pve_session._exec
+def _pve_exec_filtered(cmd):
+    stdout, stderr = _pve_exec_orig(cmd)
+    stderr = '\n'.join(l for l in stderr.splitlines() if not _IGNORED_STDERR.match(l))
+    return stdout, stderr
+_pve_session._exec = _pve_exec_filtered
+
 delta_time, silent, skip_id_from, tg = check_args()
 
 storage = get_pbs_stor(proxmox)
